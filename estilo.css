@@ -888,3 +888,23 @@ button.ag-nota.ag-nota-botao { width: 100%; text-align: left; border: 0; font: i
 .ag-pres-botoes button { border-radius: 999px; padding: .35rem .8rem; font: inherit; font-size: .88rem; border: 1px solid var(--linha); background: #fff; color: var(--tinta); cursor: pointer; }
 .ag-pres-botoes .pres-veio { background: #DDF1E4; color: #17603F; border-color: #A9D8BA; }
 .ag-pres-botoes .pres-falta { background: #FBE3DF; color: #A33A30; border-color: #EDB3AA; }
+/* versão 148: histórico de presença + atualizar pelo formulário */
+.hp-mes { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.hp-mes strong { font-family: var(--serifa); font-size: 1.15rem; color: var(--tinta); }
+.hp-resumo { display: grid; grid-template-columns: repeat(4, 1fr); gap: .45rem; }
+.hp-caixa { display: flex; flex-direction: column; align-items: center; padding: .55rem .3rem; border-radius: 14px; border: 2px solid transparent; font: inherit; cursor: pointer; background: #F1ECE2; color: var(--tinta); }
+.hp-caixa strong { font-size: 1.3rem; font-family: var(--serifa); }
+.hp-caixa small { font-size: .78rem; }
+.hp-caixa.ativo { border-color: currentColor; }
+.hp-caixa.c-veio { background: #DDF1E4; color: #17603F; } .hp-caixa.c-faltou { background: #FBE3DF; color: #A33A30; } .hp-caixa.c-desm { background: #EEE8F7; color: #5A3E8C; }
+.hp-data { margin: 0 0 .3rem; font-family: var(--serifa); color: var(--tinta); font-size: 1rem; }
+.hp-linha { display: flex; align-items: center; gap: .6rem; width: 100%; padding: .5rem .2rem; border: 0; border-top: 1px solid var(--linha); background: none; font: inherit; color: var(--tinta); text-align: left; cursor: pointer; }
+.hp-nome { flex: 1; font-weight: 600; }
+.hp-linha .ag-pres-chip { margin-top: 0; }
+.ag-pres-chip.pres-sem { background: #F3F1EC; color: #6B675E; }
+.ag-pres-chip.pres-saiu { background: #EEE8F7; color: #5A3E8C; }
+.fm-linha { display: flex; gap: .6rem; align-items: flex-start; padding: .5rem 0; border-top: 1px solid var(--linha); }
+.fm-linha input { width: 1.2rem; height: 1.2rem; margin-top: .2rem; flex: none; }
+.fm-linha > span { display: flex; flex-direction: column; gap: .1rem; }
+.fm-dif { font-size: .85rem; color: #5A3E8C; word-break: break-word; }
+@media (max-width: 420px) { .hp-resumo { grid-template-columns: repeat(2, 1fr); } }

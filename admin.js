@@ -132,6 +132,7 @@ function renderAdm(s) {
   if (s.tela === 'admInicio') { telaInicioAdm(); return true; }
   if (s.tela === 'admPacientes') { telaInicioAdm(true); return true; }
   if (s.tela === 'atencao') { telaAtencao(); return true; }
+  if (s.tela === 'presencas') { telaPresencas(s); return true; }
   if (s.tela === 'notas') { telaNotas(s.filtro || 'abertas'); return true; }
   if (s.tela === 'avisos') { telaAvisos(); return true; }
   if (s.tela === 'emitir') { telaEmitir(s.filtro || 'pendentes'); return true; }
@@ -697,6 +698,7 @@ function abaAtendimentos(c) {
   return el('div', { class: 'pilha' },
     cartaoHorarios(c),
     el('button', { type: 'button', class: 'primario com-icone centralizado', onclick: () => dialogoAtendimento(c, null) }, icone('mais'), el('span', { text: 'Registrar atendimento' })),
+    el('button', { type: 'button', class: 'secundario com-icone centralizado', onclick: () => ir({ tela: 'presencas', pid: c.id, ym: hojeISO().slice(0, 7) }) }, icone('calendario'), el('span', { text: 'Histórico de presença' })),
     todos.length ? cartao('Atendimentos', 'calendario',
       lista.map(a => el('button', { type: 'button', class: 'pag-linha linha-botao', onclick: () => dialogoAtendimento(c, a) },
         el('span', { class: 'pag-info' },
@@ -2647,6 +2649,7 @@ function telaAgenda(inicio) {
         el('button', { type: 'button', class: 'secundario compacto', text: 'Hoje', onclick: () => ir({ tela: 'agenda' }, false) }),
         el('button', { type: 'button', class: 'secundario compacto', text: 'Próxima ›', onclick: () => ir({ tela: 'agenda', semana: somarDias(seg, 7) }, false) })),
       resumoSemanaAgenda(seg, dias, ocs),
+      el('button', { type: 'button', class: 'secundario com-icone centralizado largo', onclick: () => ir({ tela: 'presencas', ym: seg.slice(0, 7) }) }, icone('calendario'), el('span', { text: 'Histórico de presença' })),
       ...blocos,
       el('button', { type: 'button', class: 'link', text: 'Feriados, expediente e dias sem atendimento', onclick: () => ir({ tela: 'feriados' }) })),
     el('button', { type: 'button', class: 'fab estendido', onclick: () => { agendamentoRasc = null; ir({ tela: 'agendar' }); } }, icone('mais'), el('span', { text: 'Novo agendamento' })));
@@ -5958,3 +5961,137 @@ function verificarAvisosNotas() {
   indicarStatus(qtd === 1 ? '🔔 1 lembrete nas Anotações' : `🔔 ${qtd} lembretes nas Anotações`);
 }
 setInterval(() => { try { verificarAvisosNotas(); } catch { } }, 5 * 60000);
+
+
+// =====================================================================
+// Versão 148: Histórico de presença — mês a mês, de todos os pacientes ou de um só,
+// com resumo (veio, faltou, desmarcou, sem marcação) e toque para corrigir.
+// =====================================================================
+function linhasPresenca(ym, pid) {
+  const ini = ym + '-01', fim0 = fimDoMes(ym), fim = fim0 < hojeISO() ? fim0 : hojeISO();
+  if (ini > fim) return [];
+  const lista = [], vistos = new Set();
+  const cads = pid ? [cadastroDe(pid)].filter(Boolean) : cadastros.filter(c => !c.excluido);
+  for (const c of cads) {
+    for (const o of ocorrenciasNoPeriodo(c, ini, fim)) {
+      if (o.feriado) continue;
+      const at = atDaOcorrencia(c, o.data, o.hora);
+      const pres = at?.presenca || (o.cancelada ? 'saiu' : '');
+      if (o.cancelada && !at?.presenca && (c.avulsos || []).some(a => a.remarcadaDe === o.data)) continue;   // remarcada: conta no dia novo
+      if (at) vistos.add(at.id);
+      lista.push({ c, o, data: o.data, hora: o.hora, pres });
+    }
+    for (const a of atendimentosDe(c.id)) {   // sessões registradas fora da agenda
+      if (vistos.has(a.id) || a.divida || a.data < ini || a.data > fim || !a.presenca) continue;
+      lista.push({ c, o: null, data: a.data, hora: a.hora || '', pres: a.presenca });
+    }
+  }
+  return lista.sort((a, b) => b.data.localeCompare(a.data) || (a.hora || '').localeCompare(b.hora || ''));
+}
+function telaPresencas(st) {
+  const ym = st.ym || hojeISO().slice(0, 7), pid = st.pid || '', filtro = st.filtro || 'todos';
+  const todas = linhasPresenca(ym, pid);
+  const grupo = l => l.pres === 'realizada' ? 'veio' : ['falta', 'tardia'].includes(l.pres) ? 'faltou' : ['cancelada', 'remarcada', 'saiu'].includes(l.pres) ? 'desmarcou' : 'sem';
+  const n = { veio: 0, faltou: 0, desmarcou: 0, sem: 0 };
+  todas.forEach(l => n[grupo(l)]++);
+  const base = n.veio + n.faltou;
+  const lista = filtro === 'todos' ? todas : todas.filter(l => grupo(l) === filtro);
+  const ir2 = mud => ir({ tela: 'presencas', ym, pid, filtro, ...mud }, false);
+  const nomes = cadastros.filter(c => !c.excluido).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  const sel = el('select', { 'aria-label': 'Paciente' }, el('option', { value: '', text: 'Todos os pacientes' }), ...nomes.map(c => el('option', { value: c.id, text: c.nome })));
+  sel.value = pid; sel.addEventListener('change', () => ir2({ pid: sel.value }));
+  const mesNome = new Date(ym + '-15T12:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  const caixa = (k, rot, cls) => el('button', { type: 'button', class: 'hp-caixa ' + cls + (filtro === k ? ' ativo' : ''), onclick: () => ir2({ filtro: filtro === k ? 'todos' : k }) },
+    el('strong', { text: String(n[k]) }), el('small', { text: rot }));
+  const porDia = new Map();
+  for (const l of lista) { if (!porDia.has(l.data)) porDia.set(l.data, []); porDia.get(l.data).push(l); }
+  const ROT = { ...CHIP_PRESENCA, saiu: '↩️ Saiu do dia' };
+  const blocos = [...porDia].map(([d, ls]) => el('section', { class: 'cartao hp-dia' },
+    el('h3', { class: 'hp-data', text: `${DIAS[diaDaSemana(d)]}, ${dataCurta(d)}` }),
+    ...ls.map(l => el('button', { type: 'button', class: 'hp-linha g-' + grupo(l), onclick: () => l.o && !l.o.cancelada ? acoesListaPaciente(l.o) : ir({ tela: 'adm', id: l.c.id, aba: 'atendimentos' }) },
+      el('span', { class: 'ag-hora', text: l.hora ? horaCurta(l.hora) : '—' }),
+      el('span', { class: 'hp-nome', text: pid ? (l.o?.avulsa ? 'Sessão avulsa' : 'Sessão') : l.c.nome }),
+      el('span', { class: 'ag-pres-chip pres-' + (l.pres || 'sem'), text: ROT[l.pres] || '⚪ Sem marcação' })))));
+  mostrar(topoVerde('Histórico de presença', pid ? cadastroDe(pid)?.nome || '' : 'Todos os pacientes'),
+    el('div', { class: 'conteudo pilha' },
+      el('div', { class: 'hp-mes' },
+        botaoIcone('Mês anterior', 'voltar', () => ir2({ ym: somarMeses(ym, -1) })),
+        el('strong', { text: mesNome.charAt(0).toUpperCase() + mesNome.slice(1) }),
+        botaoIcone('Próximo mês', 'seguinte', () => ir2({ ym: somarMeses(ym, 1) }))),
+      el('label', { class: 'campo' }, el('span', { text: 'Paciente' }), sel),
+      el('div', { class: 'hp-resumo' },
+        caixa('veio', 'veio', 'c-veio'), caixa('faltou', 'faltou', 'c-faltou'), caixa('desmarcou', 'desmarcou', 'c-desm'), caixa('sem', 'sem marcação', 'c-sem')),
+      base ? el('p', { class: 'suave pequeno', text: `Presença: ${Math.round(100 * n.veio / base)}% (veio ÷ veio + faltou). Toque num número para ver só aquele tipo.` }) : null,
+      ...(blocos.length ? blocos : [el('p', { class: 'suave', text: 'Nenhuma sessão neste mês.' })]),
+      el('p', { class: 'suave pequeno', text: 'Toque numa sessão para marcar ou corrigir a presença. Feriados não entram; sessão remarcada aparece no dia novo.' })));
+}
+
+// =====================================================================
+// Versão 148: atualizar os pacientes pelo Google Forms quando quiser, vendo antes o que muda.
+// (A importação automática só preenchia campos vazios de quem já existia antes do formulário.)
+// =====================================================================
+const ROTULO_FORMS = { nome: 'Nome', cpf: 'CPF', nascimento: 'Nascimento', email: 'E-mail', telefone: 'Telefone', telefone2: 'Telefone 2', pix: 'Pix' };
+function acharPeloForms(r) {
+  let c = cadastros.find(x => !x.excluido && ((soDigitos(r.cpf).length === 11 && soDigitos(x.cpf) === soDigitos(r.cpf)) || norm(x.nome) === norm(r.nome))) || cadastroDe(codigoForms(r));
+  if (!c) { const v = cadastros.filter(x => !x.excluido && sugerirCadastro(x.nome, [{ id: 'f', nome: r.nome, apelidos: r.apelidos }]) === 'f'); if (v.length === 1) c = v[0]; }
+  return c || null;
+}
+async function atualizarPeloForms() {
+  const id = idDoLink(driveCfg().fontes?.pacientes);
+  if (!id) return aviso('Formulário não ligado', 'Em Configurações → Google Drive, cole o link da planilha de respostas do Google Forms (Informações dos pacientes).');
+  let token;
+  try {
+    if (!tokenSyncValido()) await renovarTokenPermanente();
+    token = tokenSyncValido() ? tokenGoogle.valor : await pedirTokenGoogle();
+  } catch { return aviso('Sem conexão com o Google', 'Verifique a internet e tente de novo.'); }
+  indicarStatus('Lendo o formulário…');
+  let recs;
+  try { recs = await lerFonte('pacientes', await baixarDoDrive(id, token)); }
+  catch (e) { indicarStatus(''); return aviso('Não foi possível ler o formulário', e.message === 'sem-permissao' ? 'A conta Google não tem acesso à planilha.' : 'Confira o link da planilha em Configurações → Google Drive.'); }
+  indicarStatus('');
+  const mudancas = [], novos = [], iguais = [];
+  for (const r of recs) {
+    if (!r.nome) continue;
+    const c = acharPeloForms(r);
+    if (!c) { novos.push(r); continue; }
+    const dif = [];
+    if (c.provisorio && r.nome && r.nome !== c.nome) dif.push(['nome', c.nome, r.nome]);
+    for (const k of CAMPOS_FORMS) if (r[k] && String(r[k]).trim() !== String(c[k] || '').trim()) dif.push([k, c[k] || '', r[k]]);
+    if (dif.length) mudancas.push({ c, r, dif }); else iguais.push(c);
+  }
+  if (!mudancas.length && !novos.length) return aviso('Tudo atualizado', `Os ${iguais.length} pacientes do formulário já estão com os mesmos dados no aplicativo.`);
+  const marcas = new Map();
+  const linhaMud = m => {
+    const cx = el('input', { type: 'checkbox' }); cx.checked = true; marcas.set(m, cx);
+    return el('label', { class: 'fm-linha' }, cx, el('span', {}, el('strong', { text: m.c.nome }),
+      ...m.dif.map(([k, a, b]) => el('small', { class: 'fm-dif', text: `${ROTULO_FORMS[k]}: ${a || '(vazio)'} → ${b}` }))));
+  };
+  const linhaNovo = r => { const cx = el('input', { type: 'checkbox' }); cx.checked = true; marcas.set(r, cx);
+    return el('label', { class: 'fm-linha' }, cx, el('span', {}, el('strong', { text: r.nome }), el('small', { class: 'suave', text: 'Novo — ainda não está no aplicativo' }))); };
+  const ok = await janela('Atualizar pelo formulário', [
+    el('p', { class: 'suave pequeno', text: `${recs.length} respostas no formulário · ${iguais.length} já iguais. Desmarque o que não deve mudar.` }),
+    mudancas.length ? el('h4', { text: `Dados diferentes (${mudancas.length})` }) : null, ...mudancas.map(linhaMud),
+    novos.length ? el('h4', { text: `Pacientes novos (${novos.length})` }) : null, ...novos.map(linhaNovo)
+  ], [{ rotulo: 'Cancelar', valor: null }, { rotulo: 'Atualizar', valor: true, estilo: 'primario' }]);
+  if (!ok) return;
+  const agora = agoraISO(); let nA = 0, nN = 0;
+  for (const m of mudancas) {
+    if (!marcas.get(m)?.checked) continue;
+    for (const [k, , b] of m.dif) { if (k === 'nome') { if (!m.c.nomeLista) m.c.nomeLista = m.c.nome; m.c.provisorio = false; } m.c[k] = b; }
+    m.c.formsAssinatura = JSON.stringify([m.r.nome, ...CAMPOS_FORMS.map(k => m.r[k] || ''), m.r.valor || '', m.r.modo || '']);
+    m.c.atualizadoEm = agora; salvarCadastro(m.c); nA++;
+  }
+  for (const r of novos) {
+    if (!marcas.get(r)?.checked) continue;
+    const c = novoCadastro({ id: codigoForms(r), nome: r.nome, criadoEm: agora, atualizadoEm: agora });
+    for (const k of CAMPOS_FORMS) if (r[k]) c[k] = r[k];
+    if (r.valor) c.valor = r.valor; if (r.valorMensal) c.valorMensal = r.valorMensal; if (r.modo) c.modoPagamento = r.modo;
+    c.formsAssinatura = JSON.stringify([r.nome, ...CAMPOS_FORMS.map(k => r[k] || ''), r.valor || '', r.modo || '']); c.origem = 'formulário';
+    cadastros.push(c); salvarCadastro(c); nN++;
+    for (const ap of r.apelidos || []) apelidos()[norm(ap)] ||= c.id;
+  }
+  salvarPerfil(); await salvarAgora();
+  if (modo === 'dono') { await sincronizarCadastros(); await salvarAgora(); }
+  await aviso('Pacientes atualizados', [nA && `${nA} ${nA === 1 ? 'paciente atualizado' : 'pacientes atualizados'}`, nN && `${nN} ${nN === 1 ? 'paciente novo' : 'pacientes novos'}`].filter(Boolean).join(' · ') || 'Nada mudou.');
+  render(history.state);
+}

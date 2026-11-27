@@ -24,7 +24,7 @@ function barraInferior() {
       icone(ic), el('span', { text: rot }))));
   document.body.append(nav);
 }
-const VERSAO = 'versão 147';
+const VERSAO = 'versão 148';
 // Paletas de cores (Configurações → Aparência). Fica neste aparelho, e vale já na tela de senha.
 const PALETAS = [['claro', 'Entrelaços claro (creme e verde)', '#0F4A3C', '#F6F2EA'], ['entrelacos', 'Entrelaços: natureza e ouro (escuro)', '#E8BC52', '#011816'], ['', 'Granada', '#5B2333', '#ECEEEA'], ['marinho', 'Azul-marinho e dourado', '#1B2A4A', '#EDF0F5'], ['dourado', 'Dourado', '#8E6A22', '#F5F0E6'],
   ['esmeralda', 'Esmeralda e dourado', '#1E4D3F', '#ECF1EE'], ['noite', 'Noite e ouro (escuro)', '#D6B25E', '#0D1527'], ['vinho', 'Vinho e ouro (escuro)', '#D9B46A', '#1A1214']];
@@ -691,6 +691,7 @@ function telaLista(todos = false) {
         { atuais: `👥 Atendendo agora (${pacientes.filter(atendendoAgora).length})`, todos: `Todos (${ativos}) · inclui pacientes antigos` }, filtroPacientes,
         k => { filtroPacientes = k; telaLista(true); }, 'dois'),
       todos && !verArquivados && filtroPacientes === 'atuais' && el('p', { class: 'suave pequeno', text: 'Quem tem horário fixo na agenda, sessão marcada ou foi atendido nos últimos 45 dias.' }),
+      todos && !verArquivados && typeof atualizarPeloForms === 'function' && el('button', { type: 'button', class: 'secundario com-icone centralizado largo', onclick: () => atualizarPeloForms() }, icone('repetir'), el('span', { text: 'Atualizar pacientes pelo Google Forms' })),
       !todos && typeof caixasNotasAvisos === 'function' && caixasNotasAvisos(),
       !todos && claroInicio && resumoInicio(),
       !todos && !claroInicio && atalhosInicio(),
